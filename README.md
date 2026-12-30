@@ -58,6 +58,9 @@ Copy `Source/Lunaria.SdkServer/sdk-keys/seele_sdk_public_key.txt` beside
 `seele.dll`, then load the patcher with the client. Keep `sdk-keys/sdk-private.pem`
 on the server, including when moving it.
 
+The SDK server answers the client's update check with the manifest of content version 1.0.1.16. For a client with newer
+content, set `SdkServer:HotupdateManifestPath` to a `queryversionres` answer for that version.
+
 ```bash
 LUNARIA_GameServer__Port=30000
 LUNARIA_GameServer__AssetsDir=/srv/lun/assets
