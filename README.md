@@ -66,6 +66,9 @@ LUNARIA_SdkServer__Database__PostgresUrl=postgres://user:pass@db:5432/lun
 
 All options are validated at startup.
 
+`GameServer:ListenAddress` and `QueryGateway:ListenAddress` are `0.0.0.0` by default, so other devices can connect. Set
+both to `127.0.0.1` to play on this computer only.
+
 Configure server-disabled UI systems in `assets/gameplay-policy.json` under `disabledSystems`, using names from
 [SystemFunction.cs](Game/Lunaria.Game.Resources/SystemFunction.cs). The default is empty. Restart the server to apply changes.
 
