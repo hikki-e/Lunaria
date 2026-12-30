@@ -3,7 +3,7 @@
   "dungeons": { "pendingRewardLifetimeSeconds": 300 },
   "announcements": [],
   "friendDiscovery": { "searchCooldownMilliseconds": 1000, "recommendationCandidateLimit": 500 },
-  "chargeCheckout": "BindDiamond",
+  "chargeCheckout": "Free",
   "monthCardBindDiamondPrice": 300,
   "bigMonthCardBindDiamondPrices": {},
   "signGiftBindDiamondPrices": { "400001": 60 },

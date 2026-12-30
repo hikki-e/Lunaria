@@ -74,5 +74,27 @@
       { "itemId": 12240001, "count": 2 },
       { "itemId": 1, "count": 20000 }
     ]
+  },
+  {
+    "code": "STOCKS",
+    "reusable": true,
+    "rewards": [
+      { "itemId": 21000000, "count": 300000 }
+    ]
+  },
+  {
+    "code": "ANCIENTCOINS",
+    "reusable": true,
+    "rewards": [
+      { "itemId": 21100008, "count": 250000 }
+    ]
+  },
+  {
+    "code": "MINDPACK",
+    "reusable": true,
+    "rewards": [
+      { "itemId": 21100003, "count": 500 },
+      { "itemId": 21100006, "count": 2500 }
+    ]
   }
 ]
