@@ -90,19 +90,31 @@ public static class AdminOperations
     public static object Missions(Player player, GameData assets)
     {
         var tasks = player.Tasks;
+        var hunts = player.Hunts.Save;
         var cases = player.Cases.Finished.Where(id => assets.Cases.Get(id)?.MultiEnding != 0).ToHashSet();
         return new {
-            finished = tasks.Finished.Where(task => IsMission(task.Type)).Order().Select(task => new[] { task.Type, task.Id }).ToArray(),
+            // A hunt accepted again resets its quests, so its own record counts.
+            finished = tasks.Finished.Where(task => IsMission(task.Type)).Order().Select(task => new[] { task.Type, task.Id })
+                .Concat(hunts.Entries.Where(hunt => hunt.Completions > 0).Select(hunt => new[] { HuntMission, hunt.Id })).ToArray(),
             active = tasks.Processing.Where(task => IsMission(task.Key.Type)).Select(task => new {
                 type = task.Key.Type, id = task.Key.Id,
                 step = Math.Max(0, assets.Tasks.StepIndex(task.Key.Type, task.Key.Id, task.Value.CurrentStep.StepId)),
                 steps = assets.Tasks.Steps(task.Key.Type, task.Key.Id).Count
-            }).ToArray(),
-            ready = tasks.PendingAcceptance.Where(task => IsMission(task.TaskType)).Select(task => new[] { task.TaskType, task.TaskId }).ToArray(),
+            }).Concat(hunts.Entries.Where(hunt => hunt.Status == EnmHuntStatus.Accepted).Select(hunt => new {
+                type = HuntMission, id = hunt.Id,
+                step = assets.Hunts.Hunt(hunt.Id)!.StageIdList.IndexOf(hunt.Stage),
+                steps = assets.Hunts.Hunt(hunt.Id)!.StageIdList.Count
+            })).ToArray(),
+            ready = tasks.PendingAcceptance.Where(task => IsMission(task.TaskType)).Select(task => new[] { task.TaskType, task.TaskId })
+                .Concat(hunts.Boards.SelectMany(board => board.Columns).Where(column => column.Hunt != 0 && column.RefreshAt == 0)
+                    .Select(column => new[] { HuntMission, column.Hunt })).ToArray(),
             trueEndings = cases.Count == 0 ? [] : assets.Tasks.TaskIds(TaskAssets.QuestMain).Where(task => CasesOf(task, assets).Any(cases.Contains))
                 .Order().ToArray()
         };
     }
+
+    /// <summary>The mission type of a hunt of the bounty board, named by its hunt id. Its quests are not listed.</summary>
+    private const uint HuntMission = 3;
 
     private static bool IsMission(uint type) => type is TaskAssets.QuestMain or TaskAssets.POIQuest;
 

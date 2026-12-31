@@ -291,6 +291,26 @@ public sealed class AdminApiTests(QuestGameplayFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task MissionsShowTheHuntsOfTheBoard()
+    {
+        await EnterWorldAsync();
+        await OnPlayerAsync(player => {
+            player.HuntBoardData(1001);
+            Assert.Equal(0, player.AcceptHunt(new CSHuntAcceptReq { HuntId = 101304, BoardId = 1001, AcceptType = EnmHuntAcceptType.Board }).Result);
+            player.Hunts.Complete(player.Hunts.Entry(101304)!);
+            Assert.Equal(0, player.AcceptHunt(new CSHuntAcceptReq { HuntId = 101302, BoardId = 1001, AcceptType = EnmHuntAcceptType.Board }).Result);
+        });
+
+        var missions = await _http.GetFromJsonAsync<JsonElement>("missions");
+
+        Assert.Contains("[3,101304]", missions.GetProperty("finished").GetRawText());
+        Assert.Contains("[3,101202]", missions.GetProperty("ready").GetRawText());
+        Assert.DoesNotContain("[3,101302]", missions.GetProperty("ready").GetRawText());
+        var hunt = Assert.Single(missions.GetProperty("active").EnumerateArray(), row => row.GetProperty("type").GetInt32() == 3);
+        Assert.Equal((101302, 0, 2), (hunt.GetProperty("id").GetInt32(), hunt.GetProperty("step").GetInt32(), hunt.GetProperty("steps").GetInt32()));
+    }
+
+    [Fact]
     public async Task UnstuckTakesThePlayerToTheChosenPlaceOnce()
     {
         await EnterWorldAsync();
