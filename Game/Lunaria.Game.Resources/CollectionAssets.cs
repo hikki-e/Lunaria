@@ -21,6 +21,15 @@ public sealed class CollectionAssets
     /// <summary>ETaskObjectSystemType.Normal: the task persistent rows the server places as collectables.</summary>
     public const uint TaskCollectionSystemType = 4;
 
+    private const int ChestCollectionType = 1;
+    private const uint LockPickingDoorTemplate = 6203;
+    private const float DoorReach = 1000;
+    private const float DoorFloorHeight = 100;
+
+    /// <summary>Unsealed chests that stand behind the gate of a "Mini Enigma". No table links them to its POI quest.</summary>
+    private static readonly IReadOnlyDictionary<ulong, uint> EnigmaGateChests =
+        new Dictionary<ulong, uint> { [111001] = 11241101, [103029] = 9017 };
+
     public CollectionAssets(
         IReadOnlyDictionary<string, PCollectionTable> collections,
         IReadOnlyDictionary<string, PCollectionDropTable> spawns,
@@ -165,6 +174,18 @@ public sealed class CollectionAssets
 
         return null;
     }
+
+    public IEnumerable<PWorldCollectObjTable> Chests =>
+        _worldObjects.Values.Where(row => _collections[row.TemplateId].CollectionType == ChestCollectionType).OrderBy(row => row.Id);
+
+    /// <summary>The POI quest whose gate closes off this unsealed chest, or 0.</summary>
+    public uint EnigmaGateOf(ulong chest) => EnigmaGateChests.GetValueOrDefault(chest);
+
+    /// <summary>The lock picking door in front of an unsealed chest.</summary>
+    public PWorldCollectObjTable? DoorOf(PWorldCollectObjTable chest) => WorldObjects(chest.BlockId).FirstOrDefault(door =>
+        door.TemplateId == LockPickingDoorTemplate
+        && MathF.Abs(door.PosZ - chest.PosZ) < DoorFloorHeight
+        && Math.Pow(door.PosX - chest.PosX, 2) + Math.Pow(door.PosY - chest.PosY, 2) < DoorReach * DoorReach);
 
     public int WorldObjectCount => _worldObjects.Count;
 

@@ -7,6 +7,7 @@ using Lunaria.Game.Player.Persistence;
 using Lunaria.Game.Player.Persistence.Saves;
 using Lunaria.Game.Resources;
 using Lunaria.GameServer;
+using Lunaria.GameServer.Admin;
 using Lunaria.GameServer.Gateway;
 using Lunaria.GameServer.Net;
 using Microsoft.Data.Sqlite;
@@ -42,6 +43,7 @@ builder.Services
     .Validate(o => IPAddress.TryParse(o.ListenAddress, out _), "ListenAddress must be an IP address")
     .Validate(o => o.Port is > 0 and <= 65535, "Port must be a valid TCP port")
     .Validate(o => o.ScenePort is > 0 and <= 65535, "ScenePort must be a valid TCP port")
+    .Validate(o => o.AdminPort is >= 0 and <= 65535, "AdminPort must be a valid TCP port, or 0 to turn the admin API off")
     .Validate(o => o.MaxPlayers > 0, "MaxPlayers must be positive")
     .Validate(o => o.MaxPendingHandshakes > 0, "MaxPendingHandshakes must be positive")
     .Validate(o => o.HandshakeTimeoutSeconds > 0, "HandshakeTimeoutSeconds must be positive")
@@ -103,6 +105,7 @@ builder.Services.AddSingleton<RoleSessionService>();
 builder.Services.AddHttpClient("gateway");
 builder.Services.AddHostedService<BootstrapService>();
 builder.Services.AddHostedService<GatewayRegistrationService>();
+builder.Services.AddHostedService<AdminService>();
 
 var host = builder.Build();
 GameLog.Configure(host.Services.GetRequiredService<ILoggerFactory>());

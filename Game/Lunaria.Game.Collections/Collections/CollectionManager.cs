@@ -140,12 +140,16 @@ public sealed partial class CollectionManager(GameData assets) : TrackedObject
         if (!_nodes.TryGetValue(uniq, out var node))
             return false;
 
-        if (node.Status is not (EnmCollectionStatus.EcsCollected or EnmCollectionStatus.EcsDestroyed))
-            return false;
-
         var period = assets.Collections.Respawn(node.Cfg);
 
-        if (!period.ResetsEver || !period.HasReset(node.StatusTime, now))
+        return period.ResetsEver && period.HasReset(node.StatusTime, now) && Reset(uniq, now);
+    }
+
+    /// <summary>Puts a collected object back. It was open when collected, so it is not sealed again.</summary>
+    public bool Reset(ulong uniq, DateTimeOffset now)
+    {
+        if (!_nodes.TryGetValue(uniq, out var node)
+            || node.Status is not (EnmCollectionStatus.EcsCollected or EnmCollectionStatus.EcsDestroyed))
             return false;
 
         _nodes[uniq] = FromPlacement(PlacementOf(uniq)!.Value, EnmCollectionStatus.EcsCanCollect, now);

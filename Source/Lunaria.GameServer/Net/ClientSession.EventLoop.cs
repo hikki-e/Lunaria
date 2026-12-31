@@ -126,6 +126,11 @@ public sealed partial class ClientSession
                         }
                         break;
 
+                    case SessionEventKind.Notification when payload is PlayerNotification.Request request:
+                        if (!await OnRequestAsync(ctx, request).ConfigureAwait(false))
+                            return;
+                        break;
+
                     case SessionEventKind.Tick:
                         {
                             var tick = clock.Tick;
@@ -208,6 +213,24 @@ public sealed partial class ClientSession
 
             outbound.Writer.TryComplete();
         }
+    }
+
+    private async Task<bool> OnRequestAsync(NetContext ctx, PlayerNotification.Request request)
+    {
+        // The caller has already given up on it.
+        if (request.Answer.Task.IsCompleted)
+            return true;
+
+        try
+        {
+            request.Answer.TrySetResult(await request.Run(ctx, player => roleStore.SaveAsync(player)).ConfigureAwait(false));
+        }
+        catch (Exception ex)
+        {
+            request.Answer.TrySetException(ex);
+        }
+
+        return !ctx.PersistenceFaulted;
     }
 
     private enum SessionEventKind

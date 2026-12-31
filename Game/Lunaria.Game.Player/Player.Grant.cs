@@ -10,6 +10,8 @@ public sealed record RewardDelivery
     public EnmItemReason Reason { get; init; }
     public IReadOnlyList<ItemGrant> Credited { get; init; } = [];
     public IReadOnlyList<ItemGrant> Stored { get; init; } = [];
+    /// <summary>Everything the player received directly, one entry per item, including items used on receipt.</summary>
+    public IReadOnlyList<ItemGrant> Acquired { get; init; } = [];
     /// <summary>Unclaimed attachments retained on the source mail.</summary>
     public IReadOnlyList<ItemGrant> Undelivered { get; init; } = [];
     /// <summary>Direct delivery failures, including items subsequently mailed or deferred.</summary>
@@ -50,6 +52,7 @@ public sealed record RewardDelivery
             Reason = reason,
             Credited = parts.SelectMany(p => p.Credited).ToArray(),
             Stored = parts.SelectMany(p => p.Stored).ToArray(),
+            Acquired = parts.SelectMany(p => p.Acquired).ToArray(),
             Undelivered = parts.SelectMany(p => p.Undelivered).ToArray(),
             DirectFailures = parts.SelectMany(p => p.DirectFailures).ToArray(),
             Mailed = parts.SelectMany(p => p.Mailed).ToArray(),

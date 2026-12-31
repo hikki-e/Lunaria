@@ -28,4 +28,9 @@ public sealed class GameServerOptions
     public string AssetsDir { get; set; } = "assets";
 
     public string DatabasePath { get; set; } = "game_server.db";
+
+    /// <summary>Port of the admin API on 127.0.0.1. It stays off unless both the port and the token are set.</summary>
+    public int AdminPort { get; set; }
+
+    public string AdminToken { get; set; } = "";
 }

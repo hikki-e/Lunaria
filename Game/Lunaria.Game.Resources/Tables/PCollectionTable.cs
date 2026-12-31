@@ -7,6 +7,7 @@ public record PCollectionTable : TableRow
 {
     public uint Id { get; init; }
     public int CollectionType { get; init; }
+    public int CollectionCategory { get; init; }
     public uint Uuid { get; init; }
     public List<uint> DropId { get; init; } = [];
     public uint CollectionDropId { get; init; }

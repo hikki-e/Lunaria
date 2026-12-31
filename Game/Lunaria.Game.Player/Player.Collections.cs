@@ -123,7 +123,8 @@ public sealed partial class Player
     public OneCollectionData? CollectionData(ulong uniq) =>
         Collections.Get(uniq) is { } node ? Collections.ToOneCollectionData(node) : null;
 
-    public (int Code, CollectionOutcome? Outcome) Collect(ulong uniq, ENU_COLLECTION_OP op, DateTimeOffset now)
+    /// <param name="remote">Collects for the admin API, wherever the player stands.</param>
+    public (int Code, CollectionOutcome? Outcome) Collect(ulong uniq, ENU_COLLECTION_OP op, DateTimeOffset now, bool remote = false)
     {
         using var operationTime = BeginOperation(now);
 
@@ -138,7 +139,7 @@ public sealed partial class Player
         if (Collections.Get(uniq) is not { Status: EnmCollectionStatus.EcsCanCollect } node)
             return ((int)EnmTextCode.EnmTextCollectionAlreadyOp, null);
 
-        if (!CanReachCollection(node))
+        if (!remote && !CanReachCollection(node))
             return ((int)EnmTextCode.EnmTextCollectionCondUnmeet, null);
 
         if (op == ENU_COLLECTION_OP.EnCollectionOpDestroy)

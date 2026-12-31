@@ -46,6 +46,15 @@ public sealed class NetContext
             await WriteBodyAsync(body).ConfigureAwait(false);
     }
 
+    /// <summary>Advances quests whose targets the server checks itself, such as owned items.</summary>
+    public async Task SettleServerTargetsAsync()
+    {
+        if (!Player.HasActiveRole || !Player.TasksBootstrapped) return;
+
+        foreach (var outcome in Player.SettleServerTargets())
+            await NotifyAsync(outcome.AllNotifications).ConfigureAwait(false);
+    }
+
     public NetContext(
         Player player,
         GameServerRuntime runtime,

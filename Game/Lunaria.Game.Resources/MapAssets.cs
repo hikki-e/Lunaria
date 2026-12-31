@@ -133,6 +133,9 @@ public sealed class MapAssets
 
     public bool IsPlayable(ulong mapId) => _maps.GetValueOrDefault(mapId)?.BManipulateRole != 0;
 
+    /// <summary>The city and the other seamless worlds. Separate maps can load the city level too, so LevelPath does not tell.</summary>
+    public bool IsOpenWorld(ulong mapId) => Map(mapId)?.WorldType == OpenWorldType;
+
     /// <summary>Scripted levels skip the map handshake, so their arrival objectives rely on client reports.</summary>
     public bool IsScriptedWorld(ulong mapId) => Map(mapId) is { } row && row.WorldType != OpenWorldType;
 

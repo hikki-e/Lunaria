@@ -75,11 +75,7 @@ public sealed class Router
 
         await ctx.RunCommittedAsync(async () => {
             await entry.Invoke(ctx, request).ConfigureAwait(false);
-            if (ctx.Player.HasActiveRole && ctx.Player.TasksBootstrapped)
-            {
-                foreach (var outcome in ctx.Player.SettleServerTargets())
-                    await ctx.NotifyAsync(outcome.AllNotifications).ConfigureAwait(false);
-            }
+            await ctx.SettleServerTargetsAsync().ConfigureAwait(false);
         }, player => _store.SaveAsync(player)).ConfigureAwait(false);
     }
 

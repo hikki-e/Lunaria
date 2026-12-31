@@ -10,6 +10,9 @@ public sealed class SessionRegistry
     public int Online => _sessions.Count;
     public PlayerHandle? ForRole(long role) => _sessions.Values.FirstOrDefault(handle => handle.RoleId == role && !handle.IsClosed);
 
+    // shortcut: the admin API acts on the first player in the game, add a role parameter when several play at once.
+    public PlayerHandle? FirstInGame() => _sessions.Values.FirstOrDefault(handle => handle.RoleId != 0 && !handle.IsClosed);
+
     public async Task RegisterAsync(string accountKey, PlayerHandle handle)
     {
         while (!_sessions.TryAdd(accountKey, handle))

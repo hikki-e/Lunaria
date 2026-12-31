@@ -319,6 +319,7 @@ public sealed partial class Player
             Reason = reason,
             Credited = credited.ToArray(), Stored = stored.ToArray(), Undelivered = undelivered.ToArray(),
             DirectFailures = undelivered.ToArray(),
+            Acquired = acquired.Select(entry => new ItemGrant(entry.Key, entry.Value)).ToArray(),
             CollectedCreatures = collectedCreatures,
             TeamExpFromItems = teamExpFromItems, Newcomers = newcomers, NewMotives = newMotives, Enrolled = enrolled,
             TeamExpFromReason = TeamExpFor(reason),
