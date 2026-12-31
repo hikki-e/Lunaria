@@ -11,6 +11,10 @@ public sealed partial class Player
     public uint InventoryCount(uint itemId) =>
         assets.Wanted.RunCurrencies.Contains(itemId) ? WantedCurrencyCount(itemId) : Bag.CountOf(itemId);
 
+    /// <summary>Normal purchase balance from the wallet or bag, without counting owned instances.</summary>
+    public ulong SpendableItemCount(uint itemId) =>
+        assets.Items.MoneyTypeOf(itemId) is {} currency ? (ulong)Math.Max(0, Wallet.Balance(currency)) : Bag.CountOf(itemId);
+
     public SCMotiveQuery MotiveData(uint page) => Motives.Query(page);
     public IReadOnlyList<(uint CdType, long ReadyUnix)> InventoryCooldowns() => Cooldowns.Active();
 
@@ -21,9 +25,9 @@ public sealed partial class Player
         if ((ItemUseType)item.UseType == ItemUseType.AddMotive)
             return Motives.Count >= Motives.Capacity;
 
-        if ((ItemUseType)item.UseType == ItemUseType.AddEquipment && item.Param.Count > 0 && assets.Equipment.Exists(item.Param[0]))
+        if (item.EquipmentId is {} equipment && assets.Equipment.Exists(equipment))
         {
-            var main = assets.Equipment.IsMain(item.Param[0]);
+            var main = assets.Equipment.IsMain(equipment);
             return Equipment.All.Count(entry => assets.Equipment.IsMain(entry.Tid) == main) >= assets.Inventory.Capacity(itemId);
         }
         return Bag.IsFullFor(itemId);

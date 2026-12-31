@@ -27,14 +27,15 @@ public sealed class HuntAssets
         _boards = data.PHuntRefreshBoardTable.Values.ToDictionary(row => row.Id);
         _speedCosts = data.PHuntRefreshCostConfigTable.Values.ToDictionary(row => row.Id);
         _weights = data.PHuntRefreshWeightConfigTable.Values.ToDictionary(row => row.Id, row => row.Weight);
-        _rewards = _hunts.Values.ToDictionary(row => row.Id, row => data.FixedSystemRewards(row.DropId));
+        _rewards = _hunts.Values.ToDictionary(row => row.Id, row => data.SystemDrops.RequireFixedRewards(row.DropId));
         QuestIds = _nodes.Values.Where(row => row.TaskType == TaskAssets.Wanted).Select(row => row.TaskId).ToHashSet();
 
         _tasks = _nodes.Values.Select(row => (row.TaskType, row.TaskId)).ToHashSet();
 
-        EntryCapacity = Math.Min((uint)EnmSizeLimit.MaxHuntEntryLen,
-            data.PHuntConstConfigTable.Values.Single(row => row.Key == HuntConstant.MaxHuntEntryCount).Value);
-        FirstReplacement = data.PHuntConstConfigTable.Values.Single(row => row.Key == HuntConstant.NextRefreshHuntId).Value;
+        var constants = new ConstantTable<HuntConstant, uint>("P_HuntConstConfigTable.json",
+            data.PHuntConstConfigTable.Values.ToDictionary(row => row.Key, row => row.Value));
+        EntryCapacity = Math.Min((uint)EnmSizeLimit.MaxHuntEntryLen, constants[HuntConstant.MaxHuntEntryCount]);
+        FirstReplacement = constants[HuntConstant.NextRefreshHuntId];
 
         if (_hunts.Values.Any(row => row.StageIdList.Count == 0 || !_weights.ContainsKey(row.Difficulty)
                                                                 || row.StageIdList.Any(id =>

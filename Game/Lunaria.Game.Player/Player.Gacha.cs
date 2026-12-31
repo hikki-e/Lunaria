@@ -28,24 +28,21 @@ public sealed partial class Player
         var banner = assets.Gacha.Get(id)!;
 
         var possibleNewCharacters = banner.FiveStarItems.Concat(banner.FourStarItems)
-            .Select(assets.Gacha.CharacterOf).Where(character => character != 0 && Characters.InstanceOf(character) is null).Distinct()
+            .Select(item => assets.Items.CharacterOf(item) ?? 0)
+            .Where(character => character != 0 && Characters.InstanceOf(character) is null).Distinct()
             .Count();
 
         if (Characters.Count + Math.Min(multi ? GachaAssets.MultiDrawCount : 1, possibleNewCharacters) > CharacterManager.MaxCharacters)
             return ((int)EnmTextCode.EnmTextCountGroupLimit, null);
 
-        var cost = banner.Cost(multi, GachaCurrencyBalance);
+        var cost = banner.Cost(multi, SpendableItemCount);
         if (cost is null) return ((int)EnmTextCode.EnmTextGachaCostErr, null);
 
-        var items = cost.Where(item => assets.Items.MoneyTypeOf(item.ItemId) is null).ToArray();
-
-        var prices = cost.Where(item => assets.Items.MoneyTypeOf(item.ItemId) is not null)
-            .GroupBy(item => assets.Items.MoneyTypeOf(item.ItemId)!.Value)
-            .Select(group => (group.Key, group.Sum(item => (long)item.Count))).ToArray();
+        var payment = assets.Items.SplitCosts(cost);
         uint? tutorialItem = InGachaTutorial ? assets.Gacha.Tutorial.ItemId : null;
         IReadOnlyList<PullOutcome> outcomes = [];
 
-        code = Purchase(items, prices, () => {
+        code = Purchase(payment.Items, payment.Prices, () => {
             outcomes = Gacha.Pull(id, multi, now, random, tutorialItem);
             return 0;
         }, EnmItemReason.EnmItemChangeGachaCost);
@@ -59,9 +56,6 @@ public sealed partial class Player
             assets.Gacha.Banners.Where(other => other.Family == banner.Family)
                 .Select(other => Gacha.PoolInfo(other.Id, now, GachaLocked(other.Id))).ToArray(), rewards));
     }
-
-    private ulong GachaCurrencyBalance(uint id) =>
-        assets.Items.MoneyTypeOf(id) is {} type ? (ulong)Math.Max(0, Wallet.Balance(type)) : Bag.CountOf(id);
 
     public SCGetPoolInfo GetPoolInfo(IEnumerable<uint> ids, DateTimeOffset now)
     {
@@ -96,7 +90,7 @@ public sealed partial class Player
         using var operationTime = BeginOperation();
         if (GachaLocked(id)) return (new() { Result = (int)EnmTextCode.EnmTextGachaTaskGuideLocked }, RewardDelivery.Empty);
 
-        if (Characters.InstanceOf(assets.Gacha.CharacterOf(selected)) is null && Characters.Count >= CharacterManager.MaxCharacters)
+        if (Characters.InstanceOf(assets.Items.CharacterOf(selected) ?? 0) is null && Characters.Count >= CharacterManager.MaxCharacters)
             return (new() { Result = (int)EnmTextCode.EnmTextCountGroupLimit }, RewardDelivery.Empty);
 
         var claim = Gacha.ClaimSelfSelect(id, selected);

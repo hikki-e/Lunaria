@@ -38,11 +38,9 @@ public sealed partial class Player
                 || !ItemEconomyAssets.AddAmount(rewards, entry.DesItemId, entry.DesItemCount))
                 return new((int)EnmTextCode.EnmTextWrongParam, index, [], [], []);
 
-            var balance = assets.Items.MoneyTypeOf(entry.SrcItemId) is {} money ?
-                (ulong)Math.Max(0, Wallet.Balance(money)) :
-                Bag.CountOf(entry.SrcItemId);
             // The Lua planner reserves original holdings; outputs cannot fund later entries in this batch.
-            if (balance < costs[entry.SrcItemId]) return new((int)EnmTextCode.EnmTextItemNotEnough, index, [], [], []);
+            if (SpendableItemCount(entry.SrcItemId) < costs[entry.SrcItemId])
+                return new((int)EnmTextCode.EnmTextItemNotEnough, index, [], [], []);
 
             results.Add(new()
                 { SrcItemId = entry.SrcItemId, SrcItemCount = (uint)cost, DesItemId = entry.DesItemId, DesItemCount = entry.DesItemCount });
@@ -54,12 +52,8 @@ public sealed partial class Player
 
     private int ApplyItemExchanges(ItemExchangePlan plan, EnmItemReason reason)
     {
-        var items = plan.Costs.Where(item => assets.Items.MoneyTypeOf(item.ItemId) is null).ToArray();
-
-        var prices = plan.Costs.Where(item => assets.Items.MoneyTypeOf(item.ItemId) is not null)
-            .GroupBy(item => assets.Items.MoneyTypeOf(item.ItemId)!.Value)
-            .Select(group => (MoneyType: group.Key, Amount: group.Sum(item => (long)item.Count))).ToArray();
-        var code = Purchase(items, prices, () => 0, reason);
+        var payment = assets.Items.SplitCosts(plan.Costs);
+        var code = Purchase(payment.Items, payment.Prices, () => 0, reason);
         if (code != 0) return code;
 
         var delivery = GrantRewards(plan.Rewards, reason);

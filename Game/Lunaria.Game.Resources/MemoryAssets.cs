@@ -1,8 +1,9 @@
+using System.Collections.Frozen;
 using Lunaria.Game.Resources.Tables;
 
 namespace Lunaria.Game.Resources;
 
-public sealed class MemoryAssets
+public sealed partial class MemoryAssets
 {
     private readonly Dictionary<uint, PCompendiumTypeTable> _types;
     private readonly Dictionary<uint, PCompendiumContentTable> _entries;
@@ -33,15 +34,12 @@ public sealed class MemoryAssets
                 throw new ResourceException("P_NPCInteractDispatchTable.json", $"NPC {row.Id} references unknown gossip");
 
             if (row.DropId == 0) _interactionRewards[row.Id] = [];
-            else if (data.PDropTableSystem.Values.SingleOrDefault(drop => drop.Id == row.DropId) is
-                     { SubDrops.Count: 0, DropGroupId.Count: 0 } drop)
-            {
-                var rewards = RewardStrings.Parse(drop.Id, drop.FixedDrop);
-                if (rewards.All(item => data.Items.Exists(item.ItemId))) _interactionRewards[row.Id] = rewards;
-            }
+            else if (data.SystemDrops.FixedRewards(row.DropId) is {} rewards && rewards.All(item => data.Items.Exists(item.ItemId)))
+                _interactionRewards[row.Id] = rewards;
         }
         _awards = data.PCompendiumAwardTable.Values.ToDictionary(row => row.Id);
         _districts = data.PUrbanMemoryTable.Values.ToDictionary(row => row.Id);
+        _submissionItems = _districts.Values.SelectMany(row => row.SubmitItemGroup).ToFrozenSet();
         _levels = data.PUrbanMemoryLevelGroupTable.Values.ToDictionary(row => (row.UrbanMemoryId, row.UrbanMemoryLevel));
         _gates = data.PUrbanMemoryLevelGroupTable.Values.ToDictionary(row => row.Id);
         _observations = data.PObserveCollectionTable.Values.ToDictionary(row => row.Id);
@@ -56,7 +54,7 @@ public sealed class MemoryAssets
             _awards.Values.ToDictionary(row => row.Id, row => (IReadOnlyList<ItemGrant>)RewardStrings.Parse(row.Id, row.Award));
 
         var coreTemplates = data.PCollectionTable.Values
-            .Where(row => _districts.Values.Any(district => district.SubmitItemGroup.Contains(row.DropCoreCollectionId)))
+            .Where(row => IsSubmissionItem(row.DropCoreCollectionId))
             .Select(row => row.Id).ToHashSet();
 
         _coreInstances = data.PWorldCollectObjTable.Values.Where(row => coreTemplates.Contains(row.TemplateId)).Select(row => row.Id)
@@ -79,6 +77,7 @@ public sealed class MemoryAssets
             if (_levels.Values.Where(row => row.UrbanMemoryId == district).OrderBy(row => row.UrbanMemoryLevel)
                 .Where((row, index) => row.UrbanMemoryLevel != index + 1).Any())
                 throw new ResourceException("P_UrbanMemoryLevelGroupTable.json", "non-contiguous district level ladder");
+        IndexCatalogs();
     }
 
     public IReadOnlyCollection<PCompendiumContentTable> Entries => _entries.Values;
@@ -87,19 +86,19 @@ public sealed class MemoryAssets
     public IReadOnlyCollection<PUrbanMemoryTable> Districts => _districts.Values;
     public IReadOnlyCollection<PObserveCollectionTable> Observations => _observations.Values;
     public PCompendiumContentTable? Entry(uint id) => _entries.GetValueOrDefault(id);
-    public bool HasType(CompendiumKind type) => _types.Values.Any(row => row.CompendiumType == type);
+    public bool HasType(CompendiumKind type) => _compendiumKinds.Contains(type);
     public CompendiumKind Kind(PCompendiumContentTable row) => _types[row.CompendiumTypeId].CompendiumType;
     public PCompendiumAwardTable? Award(uint id) => _awards.GetValueOrDefault(id);
 
     public IReadOnlyList<PCompendiumAwardTable> Awards(CompendiumKind type) =>
-        _awards.Values.Where(row => row.CompendiumId == type).OrderBy(row => row.Id).ToArray();
+        _awardsByKind.GetValueOrDefault(type) ?? [];
 
     public PUrbanMemoryTable? District(uint id) => _districts.GetValueOrDefault(id);
     public PUrbanMemoryLevelGroupTable? Level(uint district, uint level) => _levels.GetValueOrDefault((district, level));
-    public uint MaxLevel(uint district) => _levels.Keys.Where(key => key.District == district).Select(key => key.Level).DefaultIfEmpty().Max();
+    public uint MaxLevel(uint district) => _districtMaxLevels.GetValueOrDefault(district);
     public PObserveCollectionTable? Observation(uint id) => _observations.GetValueOrDefault(id);
     public PUrbanMemoryLevelGroupTable? Gate(ulong id) => _gates.GetValueOrDefault(id);
-    public bool IsBook(uint item) => _entries.Values.Any(row => row.ContentType == CompendiumKind.Book && row.ContentParam.Contains(item));
+    public bool IsBook(uint item) => _bookItems.Contains(item);
     public bool IsCoreInstance(ulong id) => _coreInstances.Contains(id);
     public IReadOnlyList<ItemGrant> ObservationRewards(uint id) => _observationRewards[id];
     public IReadOnlyList<ItemGrant> LevelRewards(uint district, uint level) => _levelRewards[(district, level)];

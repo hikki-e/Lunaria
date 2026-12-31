@@ -2,7 +2,7 @@ using Lunaria.Game.Resources.Tables;
 
 namespace Lunaria.Game.Resources;
 
-public sealed class CaseAssets
+public sealed partial class CaseAssets
 {
     private readonly GameData _assets;
     private readonly Dictionary<uint, PCaseTable> _cases;
@@ -35,15 +35,13 @@ public sealed class CaseAssets
                 || stage.ClueIdList.Concat(stage.GiveClueIdList).Any(id => Clue(id)?.CaseId != stage.CaseId))
                 throw new ResourceException("P_CaseStageTable.json", $"invalid stage {stage.Id}");
         }
+        IndexBoard(assets);
     }
 
     private IReadOnlyList<ItemGrant> ReadRewards(PCaseTable row)
     {
-        var drop = _assets.PDropTableSystem.Values.FirstOrDefault(drop => drop.Id == row.Reward)
-            ?? throw new ResourceException("P_DropTable_System.json", $"case {row.Id} references missing reward {row.Reward}");
-        if (drop.SubDrops.Count != 0 || drop.DropGroupId.Count != 0)
-            throw new ResourceException("P_DropTable_System.json", $"case reward {row.Reward} needs conditional or random drop resolution");
-        var rewards = RewardStrings.Parse(row.Reward, drop.FixedDrop);
+        var rewards = _assets.SystemDrops.FixedRewards(row.Reward)
+            ?? throw new ResourceException("P_DropTable_System.json", $"case {row.Id} references missing or non-fixed reward {row.Reward}");
         if (rewards.Count == 0 || rewards.Any(reward => !_assets.Items.Exists(reward.ItemId)))
             throw new ResourceException("P_DropTable_System.json", $"case reward {row.Reward} has no valid fixed items");
         return rewards;
@@ -75,21 +73,4 @@ public sealed class CaseAssets
     public IReadOnlyList<ulong> StageClues(ulong id) => Stage(id)?.ClueIdList ?? [];
     public IReadOnlyList<ulong> ClueGroup(ulong id) => _assets.CCaseConclusionAddButton.Values
         .Where(row => row.ClueIdList.Contains(id)).SelectMany(row => row.ClueIdList).Distinct().ToArray();
-    public bool BoardLocked(uint stage) => _assets.CCaseStageTable.Values.Any(row => row.ServerStageId == stage && row.CaseBoardIsLock);
-
-    public uint NodeFor(ulong clue, uint stage)
-    {
-        var placements = _assets.CCaseStageCluePlacement.Values.Where(row => row.ClueId == clue
-            && _assets.CCaseStageTable.Values.Any(client => client.Id == row.StageId && client.ServerStageId == stage));
-        return placements.OrderBy(row => row.Order).FirstOrDefault()?.NodeId
-            ?? _assets.CCaseClueUITable.Values.FirstOrDefault(row => row.Id == clue)?.NodeId.FirstOrDefault() ?? 0;
-    }
-
-    public bool HasNode(uint caseId, uint node) => node != 0 && _clues.Values.Where(row => row.CaseId == caseId)
-        .Any(clue => _assets.CCaseClueUITable.Values.Any(row => row.Id == clue.Id && row.NodeId.Contains(node)))
-        || _assets.CCaseStageCluePlacement.Values.Any(row => row.CaseId == caseId && row.NodeId == node);
-
-    public bool HasVideo(uint caseId, uint playId) => playId != 0 && _assets.CCasePerform.Values.Any(row => row.Id == playId)
-        && (_assets.CCaseUITable.Values.Any(row => row.Id == caseId && (row.InitialPerformId == playId || row.AcceptPerformId == playId))
-            || _assets.CCaseStageTable.Values.Any(row => row.StagePerformId == playId && Stage(row.ServerStageId)?.CaseId == caseId));
 }

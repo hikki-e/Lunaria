@@ -99,11 +99,11 @@ public sealed class ItemAssets
 
         foreach (var (itemId, row) in itemMap)
         {
-            if ((ItemUseType)row.UseType != ItemUseType.AddCharacter || row.Param.Count == 0)
+            if (row.CharacterId is not {} characterId)
                 continue;
 
-            if (!cards.TryGetValue(row.Param[0], out var first) || itemId < first)
-                cards[row.Param[0]] = itemId;
+            if (!cards.TryGetValue(characterId, out var first) || itemId < first)
+                cards[characterId] = itemId;
         }
 
         _characterCards = cards.ToFrozenDictionary();
@@ -115,6 +115,10 @@ public sealed class ItemAssets
 
     public PItemTable? Get(uint itemId) => _items.GetValueOrDefault(itemId);
 
+    public uint? CharacterOf(uint itemId) => Get(itemId)?.CharacterId;
+    public uint? EquipmentOf(uint itemId) => Get(itemId)?.EquipmentId;
+    public uint? MotiveOf(uint itemId) => Get(itemId)?.MotiveId;
+
     public int? ItemTypeOf(uint itemId) =>
         _items.TryGetValue(itemId, out var item)
         && _itemTypes.TryGetValue((uint)item.ShowType, out var itemType) ?
@@ -125,6 +129,25 @@ public sealed class ItemAssets
 
     public int? MoneyTypeOf(uint itemId) =>
         _currencyItems.TryGetValue(itemId, out var moneyType) ? moneyType : null;
+
+    public PurchaseCost SplitCosts(IEnumerable<ItemGrant> costs, IReadOnlyList<(int MoneyType, long Amount)>? prices = null)
+    {
+        var items = new List<ItemGrant>();
+        var currencies = new Dictionary<int, long>();
+
+        foreach (var (moneyType, amount) in prices ?? [])
+            currencies[moneyType] = checked(currencies.GetValueOrDefault(moneyType) + amount);
+
+        foreach (var cost in costs)
+        {
+            if (MoneyTypeOf(cost.ItemId) is {} moneyType)
+                currencies[moneyType] = checked(currencies.GetValueOrDefault(moneyType) + cost.Count);
+            else
+                items.Add(cost);
+        }
+
+        return new(items, currencies.Select(pair => (pair.Key, pair.Value)).ToArray());
+    }
 
     public int? StaminaOf(uint itemId)
     {

@@ -130,7 +130,7 @@ public sealed partial class Player
             GlobalEventSub.AbyssTotalStar => first <= uint.MaxValue ? Abyss.Stars((uint)first) : 0,
             GlobalEventSub.AbyssLayerPassCount when args.Count == 2 && first <= uint.MaxValue
                 && uint.TryParse(UnlockAssets.Normalize(args[1]), out var layerId) =>
-                assets.Abyss.Layers((uint)first).FirstOrDefault(layer => layer.Id == layerId) is {} layer
+                assets.Abyss.LayerById((uint)first, layerId) is {} layer
                     ? Abyss.Layer(layer.AbyssId, layer.LayerIndex).Clears : 0,
             GlobalEventSub.AbyssHighestLayer => first <= uint.MaxValue ? Abyss.Highest((uint)first) : 0,
             GlobalEventSub.NewbieStage => first == 0 ? checked((ulong)Newbies.Save.ClaimedStages.Count)
@@ -215,7 +215,7 @@ public sealed partial class Player
             GlobalEventSub.DailyMissionActivePoint => DailyMissions.ActivePoint,
             GlobalEventSub.CaseEnding or GlobalEventSub.CaseStageFinish or GlobalEventSub.CaseUnlockType
                 or GlobalEventSub.CaseTypeAnyEnding or GlobalEventSub.CaseTypeMultiAnyEnding => Cases.Progress(type, args),
-            GlobalEventSub.HasCharacter => first <= uint.MaxValue && Characters.All.Any(character => character.CharacterId == (uint)first) ?
+            GlobalEventSub.HasCharacter => first <= uint.MaxValue && Characters.InstanceOf((uint)first) is not null ?
                 1u :
                 0u,
             _ => CurrentAchievementProgress(type, args, first)
@@ -233,9 +233,8 @@ public sealed partial class Player
             var steps = assets.Tasks.Steps(pair.Key.Type, pair.Key.Id);
             if (!steps.Contains(step)) continue;
 
-            var target = assets.Tasks.StepIndex(pair.Key.Type, pair.Key.Id, step);
-            var current = assets.Tasks.StepIndex(pair.Key.Type, pair.Key.Id, pair.Value.CurrentStep.StepId);
-            return completed ? current > target : current >= target;
+            return completed ? Tasks.HasPassedStep(pair.Key.Type, pair.Key.Id, step)
+                : Tasks.HasReachedStep(pair.Key.Type, pair.Key.Id, step);
         }
         return false;
     }
