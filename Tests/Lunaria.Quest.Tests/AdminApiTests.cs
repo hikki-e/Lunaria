@@ -247,6 +247,103 @@ public sealed class AdminApiTests(QuestGameplayFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task CollectablesAreListedAndCollected()
+    {
+        await EnterWorldAsync();
+        var finds = (await _http.GetFromJsonAsync<JsonElement>("collectables")).GetProperty("collectables").EnumerateArray().ToArray();
+        var writing = finds.First(find => find.GetProperty("kind").GetString() == "writing"
+                                          && find.GetProperty("state").GetString() == "available").GetProperty("id").GetString()!;
+
+        var (status, body) = await PostAsync("collectables/collect", new { ids = new[] { writing, "g1001004", "100005" } });
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal([writing, "g1001004"], Ids(body, "collected"));
+        Assert.Equal("100005", Assert.Single(body.GetProperty("skipped").EnumerateArray()).GetProperty("id").GetString());
+        var pushed = Pushed();
+        Assert.Contains(pushed, packet => packet.Head.Cmd == (uint)EClientServerCmds.ScCollectionDataNtf);
+        Assert.Contains(pushed, packet => packet.Head.Cmd == (uint)EClientServerCmds.ScUrbanMemoryGetData);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync("collectables/collect", new { ids = new[] { "" } })).Status);
+    }
+
+    [Fact]
+    public async Task MissionsShowTheQuestState()
+    {
+        await EnterWorldAsync();
+        await OnPlayerAsync(player => {
+            player.Tasks.Load([(1, 11001, fixture.Data.Tasks.Steps(1, 11001)[1], [])], [(2, 1001)]);
+            Assert.True(player.Cases.OpenCase(2006, player.UtcNow));
+            player.Cases.Load([player.Cases.States[2006] with {
+                EndingPhases = [(uint)(fixture.Data.Cases.Stages.First(stage => stage is { CaseId: 2006, EndingType: Lunaria.Game.Resources.Tables.CaseEndingType.Real }).Id)]
+            }]);
+        });
+
+        var missions = await _http.GetFromJsonAsync<JsonElement>("missions");
+
+        Assert.Equal("[[2,1001]]", missions.GetProperty("finished").GetRawText());
+        var active = Assert.Single(missions.GetProperty("active").EnumerateArray());
+        Assert.Equal((1, 11001, 1, fixture.Data.Tasks.Steps(1, 11001).Count), (active.GetProperty("type").GetInt32(), active.GetProperty("id").GetInt32(),
+            active.GetProperty("step").GetInt32(), active.GetProperty("steps").GetInt32()));
+        Assert.Equal(0, missions.GetProperty("ready").GetArrayLength());
+        var endings = missions.GetProperty("trueEndings").EnumerateArray().Select(id => id.GetInt32()).ToArray();
+        Assert.Contains(80501, endings);
+        Assert.Contains(80505, endings);
+        Assert.DoesNotContain(80401, endings);
+    }
+
+    [Fact]
+    public async Task UnstuckTakesThePlayerToTheChosenPlaceOnce()
+    {
+        await EnterWorldAsync();
+        const ulong target = 100001001002;
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync("travel", new { map = "100001001002", x = 1 })).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await PostAsync("travel", new { map = "1", x = 1, y = 1, z = 1 })).Status);
+        var (status, body) = await PostAsync("travel", new { map = $"{target}", x = 5000.4, y = 6000, z = 700 });
+        Assert.Equal((HttpStatusCode.OK, 120), (status, body.GetProperty("seconds").GetInt32()));
+        Pushed();
+
+        var codec = new SessionCodec(_aes);
+        var enter = new CSEnterMap { RoleId = 1, MapId = 100001001001, TeleportId = 77 };
+        await SendAsync(codec, EClientServerCmds.CsEnterMap, enter);
+        var ready = SCMapReadyNtf.Parser.ParseFrom(await AnswerAsync(EClientServerCmds.ScMapReadyNtf, out var before));
+        var entered = SCEnterMap.Parser.ParseFrom(before.Single(packet => packet.Head.Cmd == (uint)EClientServerCmds.ScEnterMap).Body);
+
+        Assert.Equal((0, target, 0ul), (entered.Result, entered.MapId, entered.TeleportId));
+        Assert.Equal((target, 0ul, EnmBornPosType.EnmBornPosition), (ready.MapId, ready.TeleportId, ready.BornPosType));
+        Assert.Equal((4880, 6000, 800), (ready.LastLogoutLocation.X, ready.LastLogoutLocation.Y, ready.LastLogoutLocation.Z));
+
+        await SendAsync(codec, EClientServerCmds.CsFinEnterMap, new CSFinEnterMap { RoleId = 1, MapId = target });
+        Assert.Equal(0, SCFinEnterMap.Parser.ParseFrom(await AnswerAsync(EClientServerCmds.ScFinEnterMap, out _)).Result);
+
+        // The next Unstuck is the game's own again.
+        await SendAsync(codec, EClientServerCmds.CsEnterMap, new CSEnterMap { RoleId = 1, MapId = 100001001001 });
+        Assert.Equal(100001001001ul, SCMapReadyNtf.Parser.ParseFrom(await AnswerAsync(EClientServerCmds.ScMapReadyNtf, out _)).MapId);
+    }
+
+    private Task OnPlayerAsync(Action<Player> change) => Runtime.Sessions.FirstInGame()!.RequestAsync((ctx, _) => {
+        change(ctx.Player);
+        return Task.FromResult<object>(true);
+    }, TimeSpan.FromSeconds(10));
+
+    /// <summary>Waits for the packet and returns its body, with everything that came up to then.</summary>
+    private Task<ByteString> AnswerAsync(EClientServerCmds command, out List<CSMsgPkg> received)
+    {
+        var all = received = [];
+        return Wait();
+
+        async Task<ByteString> Wait()
+        {
+            for (var attempt = 0; attempt < 200; attempt++)
+            {
+                all.AddRange(Pushed());
+                if (all.FirstOrDefault(packet => packet.Head.Cmd == (uint)command) is { } found) return found.Body;
+                await Task.Delay(50);
+            }
+
+            throw new TimeoutException($"no {command} arrived, only {string.Join(", ", all.Select(packet => (EClientServerCmds)packet.Head.Cmd))}");
+        }
+    }
+
+    [Fact]
     public async Task ItemsAreCheckedBeforeAnythingIsGiven()
     {
         await EnterWorldAsync();

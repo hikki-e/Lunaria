@@ -34,18 +34,26 @@ public sealed partial class Player
     public SCUrbanMemoryObserveResponse ObserveMemory(uint id)
     {
         using var operation = BeginOperation();
+        var (reply, delivery) = Observe(id);
+        foreach (var notification in delivery.Presentation) _changes.Add(notification);
+        return reply;
+    }
+
+    private (SCUrbanMemoryObserveResponse Reply, RewardDelivery Delivery) Observe(uint id)
+    {
+        var delivery = RewardDelivery.Empty;
         var reply = new SCUrbanMemoryObserveResponse { ObserveCfgId = id, ObserveState = Memories.Observed(id) };
 
         if (assets.Memories.Observation(id) is not {} row)
         {
             reply.Result = (int)EnmTextCode.EnmTextUrbanMemoryConfigNotFound;
-            return reply;
+            return (reply, delivery);
         }
 
         if (reply.ObserveState == EnmObserveCollectibleState.EnmOcsFullyObserved)
         {
             reply.Result = (int)EnmTextCode.EnmTextUrbanMemoryAlreadyObserved;
-            return reply;
+            return (reply, delivery);
         }
 
         var unlocked = row.UrbanMemoryLevelGroupId == 0 || assets.Memories.Gate(row.UrbanMemoryLevelGroupId) is {} gate
@@ -54,7 +62,7 @@ public sealed partial class Player
         if (!unlocked && row.ObserveCollectionType != ObservationKind.Tag)
         {
             reply.Result = (int)EnmTextCode.EnmTextUrbanMemoryConditionNotMet;
-            return reply;
+            return (reply, delivery);
         }
         reply.ObserveState = unlocked ? EnmObserveCollectibleState.EnmOcsFullyObserved : EnmObserveCollectibleState.EnmOcsMarked;
         Memories.Observe(id, reply.ObserveState);
@@ -67,11 +75,10 @@ public sealed partial class Player
                 reply.NewLevel = memory.Level;
                 reply.NewExperience = memory.Experience;
             }
-            var delivery = GrantRewards(assets.Memories.ObservationRewards(id), EnmItemReason.EnmItemChangeUrbanMemoryObserveReward);
-            foreach (var notification in delivery.Presentation) _changes.Add(notification);
+            delivery = GrantRewards(assets.Memories.ObservationRewards(id), EnmItemReason.EnmItemChangeUrbanMemoryObserveReward);
             Gameplay.Publish(new ObservationCompleted());
         }
-        return reply;
+        return (reply, delivery);
     }
 
     public SCUrbanMemoryReadBookResponse ReadMemoryBook(uint item)

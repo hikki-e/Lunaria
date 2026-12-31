@@ -8,6 +8,7 @@ public sealed class MapAssets
 {
     private const uint SavepointNpcType = 101;
     private const uint TeleportNpcType = 106;
+    private const uint ObservationNpcType = 108;
     // The client treats every point of this template as unlocked (s_CSM_LP_TeleportPoint) and never asks to unlock it.
     private const uint DefaultTeleportTemplate = 241406002;
     // cs_npc.proto encodes both position and rotation at 100 times their native values.
@@ -117,6 +118,11 @@ public sealed class MapAssets
             Rot = new Vector3Int { X = rot.X, Y = rot.Y, Z = rot.Z }
         };
     }
+
+    /// <summary>The placed signs, posters and landmarks of Streetside Gossip. Their template id is the observation.</summary>
+    public IEnumerable<(uint Id, ulong MapId, (int X, int Y, int Z) At)> Observations =>
+        _functionalNpcs.Values.Where(npc => npc.Type == ObservationNpcType).OrderBy(npc => npc.TemplateId)
+            .Select(npc => (checked((uint)npc.TemplateId), npc.MapId, FVectorText.Parse(npc.Position, "P_FunctionalNPC_Com.json")));
 
     public PMapDataTable? Map(ulong mapId) => _maps.GetValueOrDefault(mapId);
 

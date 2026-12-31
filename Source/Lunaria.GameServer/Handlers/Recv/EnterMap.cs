@@ -24,7 +24,7 @@ public sealed class HandleEnterMap(ILogger<HandleEnterMap> logger)
             Result = entry.Code,
             RoleId = req.RoleId,
             MapId = entry.MapId,
-            TeleportId = req.TeleportId
+            TeleportId = entry.Ok ? ctx.Player.Map.TeleportId : req.TeleportId
         }).ConfigureAwait(false);
 
         if (!entry.Ok)

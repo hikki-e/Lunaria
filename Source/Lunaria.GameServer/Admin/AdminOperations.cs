@@ -1,6 +1,7 @@
 using System.Globalization;
 using Lunaria.Game.Player;
 using Lunaria.Game.Resources;
+using Lunaria.Game.Tasks;
 using Lunaria.Game.World;
 using Lunaria.GameServer.Net;
 using Msg;
@@ -54,19 +55,78 @@ public static class AdminOperations
 
     public static async Task<object> CollectChestsAsync(NetContext ctx, Func<Player, Task> save, IReadOnlyList<ulong> ids)
     {
-        var result = new ChestCollection([], [], []);
-        // The reward popups stay out on purpose: there would be one per chest.
+        return await CollectAsync(ctx, save, () => ctx.Player.CollectChests(ids)).ConfigureAwait(false);
+    }
+
+    private static async Task<RemoteCollection<TId>> CollectAsync<TId>(
+        NetContext ctx, Func<Player, Task> save, Func<RemoteCollection<TId>> collect)
+    {
+        var result = new RemoteCollection<TId>([], [], []);
+        // The reward popups stay out on purpose: there would be one per object.
         await CommitAsync(ctx, save, () => {
-            result = ctx.Player.CollectChests(ids);
+            result = collect();
             return ctx.SettleServerTargetsAsync();
         }).ConfigureAwait(false);
 
         return result;
     }
 
-    public static object Describe(IReadOnlyList<ChestCollection> parts) => new {
-        collected = parts.SelectMany(part => part.Collected).Select(Text).ToArray(),
-        skipped = parts.SelectMany(part => part.Skipped).Select(chest => new { id = Text(chest.Id), reason = chest.Reason }).ToArray(),
+    public static Task<object> ListCollectablesAsync(Player player) => Task.FromResult<object>(new {
+        collectables = player.Collectables().Select(find => new {
+            id = find.Id,
+            kind = find.Kind.ToString().ToLowerInvariant(),
+            item = find.Item,
+            block = Text(find.Block),
+            x = find.X,
+            y = find.Y,
+            z = find.Z,
+            state = find.State.ToString().ToLowerInvariant()
+        }).ToArray()
+    });
+
+    public static async Task<object> CollectCollectablesAsync(NetContext ctx, Func<Player, Task> save, IReadOnlyList<string> ids) =>
+        await CollectAsync(ctx, save, () => ctx.Player.CollectCollectables(ids)).ConfigureAwait(false);
+
+    public static object Missions(Player player, GameData assets)
+    {
+        var tasks = player.Tasks;
+        var cases = player.Cases.Finished.Where(id => assets.Cases.Get(id)?.MultiEnding != 0).ToHashSet();
+        return new {
+            finished = tasks.Finished.Where(task => IsMission(task.Type)).Order().Select(task => new[] { task.Type, task.Id }).ToArray(),
+            active = tasks.Processing.Where(task => IsMission(task.Key.Type)).Select(task => new {
+                type = task.Key.Type, id = task.Key.Id,
+                step = Math.Max(0, assets.Tasks.StepIndex(task.Key.Type, task.Key.Id, task.Value.CurrentStep.StepId)),
+                steps = assets.Tasks.Steps(task.Key.Type, task.Key.Id).Count
+            }).ToArray(),
+            ready = tasks.PendingAcceptance.Where(task => IsMission(task.TaskType)).Select(task => new[] { task.TaskType, task.TaskId }).ToArray(),
+            trueEndings = cases.Count == 0 ? [] : assets.Tasks.TaskIds(TaskAssets.QuestMain).Where(task => CasesOf(task, assets).Any(cases.Contains))
+                .Order().ToArray()
+        };
+    }
+
+    private static bool IsMission(uint type) => type is TaskAssets.QuestMain or TaskAssets.POIQuest;
+
+    /// <summary>The cases a quest opens or moves on. The quest of an ending always moves its case on.</summary>
+    private static IEnumerable<uint> CasesOf(uint task, GameData assets) =>
+        assets.Tasks.Steps(TaskAssets.QuestMain, task).SelectMany(step => assets.Tasks.Actions(TaskAssets.QuestMain, step))
+            .Select(action => assets.Tasks.Action(TaskAssets.QuestMain, action)!)
+            .Where(action => (ServerTarget)action.ServerTargetType is ServerTarget.OpenCase or ServerTarget.AdvanceCaseStage)
+            .Select(action => uint.TryParse(action.ServerParam1, out var id) ? id : 0);
+
+    public static object Travel(Player player, TravelRequest request)
+    {
+        if (!ulong.TryParse(request.Map, NumberStyles.None, CultureInfo.InvariantCulture, out var map)
+            || request is not { X: { } x, Y: { } y, Z: { } z })
+            throw new AdminException(400, "Name the map and the position.");
+
+        return player.ArmTravel(map, x, y, z) is { } reason
+            ? throw new AdminException(409, reason)
+            : new { seconds = (int)Player.TravelWindow.TotalSeconds };
+    }
+
+    public static object Describe<TId>(IReadOnlyList<RemoteCollection<TId>> parts) => new {
+        collected = parts.SelectMany(part => part.Collected).Select(id => $"{id}").ToArray(),
+        skipped = parts.SelectMany(part => part.Skipped).Select(skip => new { id = $"{skip.Id}", reason = skip.Reason }).ToArray(),
         rewards = Total(parts.SelectMany(part => part.Deliveries)
             .SelectMany(delivery => delivery.Acquired.Concat(delivery.Mailed).Concat(delivery.Deferred)))
     };
@@ -150,6 +210,11 @@ public static class AdminOperations
 
         return grants;
     }
+
+    public static IReadOnlyList<string> CheckCollectableIds(IReadOnlyList<string?>? ids) =>
+        ids is { Count: > 0 and <= MaxChests } && ids.All(id => !string.IsNullOrEmpty(id))
+            ? ids!
+            : throw new AdminException(400, $"Choose between 1 and {MaxChests} collectables.");
 
     public static IReadOnlyList<ulong> ParseChestIds(IReadOnlyList<string?>? ids)
     {

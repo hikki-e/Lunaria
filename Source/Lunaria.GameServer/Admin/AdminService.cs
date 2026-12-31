@@ -123,7 +123,25 @@ public sealed class AdminService(GameServerOptions options, GameServerRuntime ru
             case ("POST", "/chests/collect"):
                 {
                     var ids = AdminOperations.ParseChestIds((await ReadAsync<ChestsRequest>(request).ConfigureAwait(false)).Ids);
-                    return await CollectChestsAsync(ids).ConfigureAwait(false);
+                    return await CollectInBatchesAsync(ids, AdminOperations.CollectChestsAsync).ConfigureAwait(false);
+                }
+
+            case ("GET", "/collectables"):
+                return await InWorldAsync((ctx, _) => AdminOperations.ListCollectablesAsync(ctx.Player)).ConfigureAwait(false);
+
+            case ("POST", "/collectables/collect"):
+                {
+                    var ids = AdminOperations.CheckCollectableIds((await ReadAsync<ChestsRequest>(request).ConfigureAwait(false)).Ids);
+                    return await CollectInBatchesAsync(ids, AdminOperations.CollectCollectablesAsync).ConfigureAwait(false);
+                }
+
+            case ("GET", "/missions"):
+                return await InWorldAsync((ctx, _) => Task.FromResult(AdminOperations.Missions(ctx.Player, ctx.Assets))).ConfigureAwait(false);
+
+            case ("POST", "/travel"):
+                {
+                    var body = await ReadAsync<TravelRequest>(request).ConfigureAwait(false);
+                    return await InWorldAsync((ctx, _) => Task.FromResult(AdminOperations.Travel(ctx.Player, body))).ConfigureAwait(false);
                 }
 
             case ("POST", "/chests/reset"):
@@ -151,25 +169,26 @@ public sealed class AdminService(GameServerOptions options, GameServerRuntime ru
             : throw new AdminException(409, "The player is still loading into the world.")).ConfigureAwait(false)
         ?? throw new AdminException(409, "Nobody is online in the world.");
 
-    /// <summary>Each chest takes a while to settle, so the session gets small batches and serves the client in between.</summary>
-    private async Task<object> CollectChestsAsync(IReadOnlyList<ulong> ids)
+    /// <summary>Each object takes a while to settle, so the session gets small batches and serves the client in between.</summary>
+    private async Task<object> CollectInBatchesAsync<TId>(
+        IReadOnlyList<TId> ids, Func<NetContext, Func<Player, Task>, IReadOnlyList<TId>, Task<object>> collect)
     {
-        var done = new List<ChestCollection>();
+        var done = new List<RemoteCollection<TId>>();
 
         foreach (var batch in ids.Distinct().Chunk(ChestBatch))
         {
             try
             {
-                done.Add((ChestCollection)await InWorldAsync((ctx, save) => AdminOperations.CollectChestsAsync(ctx, save, batch))
+                done.Add((RemoteCollection<TId>)await InWorldAsync((ctx, save) => collect(ctx, save, batch))
                     .ConfigureAwait(false));
             }
             catch (Exception ex) when (done.Count > 0)
             {
                 // Earlier batches are saved, so the answer must still report them.
-                logger.LogWarning(ex, "chest collection stopped early");
-                var handled = done.SelectMany(part => part.Collected.Concat(part.Skipped.Select(chest => chest.Id))).ToHashSet();
-                done.Add(new ChestCollection([], ids.Distinct().Where(id => !handled.Contains(id))
-                    .Select(id => (id, "The game session stopped answering. Reload the chests to see their state.")).ToArray(), []));
+                logger.LogWarning(ex, "collection stopped early");
+                var handled = done.SelectMany(part => part.Collected.Concat(part.Skipped.Select(skip => skip.Id))).ToHashSet();
+                done.Add(new RemoteCollection<TId>([], ids.Distinct().Where(id => !handled.Contains(id))
+                    .Select(id => (id, "The game session stopped answering. Reload the list to see their state.")).ToArray(), []));
                 break;
             }
         }
@@ -231,5 +250,7 @@ public sealed record ItemRequest(uint Id, uint Count);
 public sealed record GiveItemsRequest(IReadOnlyList<ItemRequest?>? Items);
 
 public sealed record ChestsRequest(IReadOnlyList<string?>? Ids);
+
+public sealed record TravelRequest(string? Map, double? X, double? Y, double? Z);
 
 public sealed record BackupRequest(string? Path);

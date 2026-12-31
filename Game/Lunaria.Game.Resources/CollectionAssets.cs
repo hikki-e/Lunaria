@@ -30,6 +30,15 @@ public sealed class CollectionAssets
     private static readonly IReadOnlyDictionary<ulong, uint> EnigmaGateChests =
         new Dictionary<ulong, uint> { [111001] = 11241101, [103029] = 9017 };
 
+    private const int ArtworkShowType = 44;
+    private const int RecordShowType = 45;
+    private const int WritingShowType = 22;
+    private const uint LostPackageTemplate = 3002;
+    private static readonly HashSet<uint> KeepsakeTemplates = [40125, 40126, 50001, 50002, 50003];
+
+    /// <summary>Placed for the "Rescue Hostages" quests (writings) or named by the main quest 11001 (keepsakes).</summary>
+    private static readonly HashSet<uint> QuestCollectables = [40051, 40052, 40053, 40054, 50001, 50002];
+
     public CollectionAssets(
         IReadOnlyDictionary<string, PCollectionTable> collections,
         IReadOnlyDictionary<string, PCollectionDropTable> spawns,
@@ -85,11 +94,34 @@ public sealed class CollectionAssets
                 .ToArray();
         }
 
+        Collectables = _worldObjects.Values.OrderBy(row => row.Id)
+            .Select(row => (Row: row, Item: DropItem(row.TemplateId)))
+            .Select(entry => (entry.Row, entry.Item, Kind: KindOf(entry.Row.TemplateId, items.Get(entry.Item)?.ShowType)))
+            .Where(entry => entry.Kind is not null)
+            .Select(entry => new PlacedCollectable(entry.Row, entry.Kind!.Value, entry.Item, QuestCollectables.Contains(entry.Row.TemplateId)))
+            .ToArray();
+
         if (_collections.Count == 0)
             throw new ResourceException("P_CollectionTable.json", "p_collectiontable has no rows");
     }
 
     public int Count => _collections.Count;
+
+    /// <summary>One-time finds that are no chests. Food, cash and daily materials do not count.</summary>
+    public IReadOnlyList<PlacedCollectable> Collectables { get; }
+
+    private uint DropItem(uint template) =>
+        _collections[template].DropId is [var drop, ..] && _drops.GetValueOrDefault(drop) is [var first, ..] ? first.ItemId : 0;
+
+    private static CollectableKind? KindOf(uint template, int? showType) =>
+        template == LostPackageTemplate ? CollectableKind.Package
+        : KeepsakeTemplates.Contains(template) ? CollectableKind.Keepsake
+        : showType switch {
+            ArtworkShowType => CollectableKind.Artwork,
+            RecordShowType => CollectableKind.Record,
+            WritingShowType => CollectableKind.Writing,
+            _ => null
+        };
 
     private void LoadRewards(IEnumerable<PDropTableSystem> drops, ItemAssets items)
     {
@@ -245,3 +277,16 @@ public sealed class CollectionAssets
     public IReadOnlyList<(uint CollectionId, uint Weight)> SpawnGroup(uint collectionDropId, uint groupId) =>
         _spawnGroups.GetValueOrDefault((collectionDropId, groupId)) ?? [];
 }
+
+public enum CollectableKind
+{
+    Artwork,
+    Record,
+    Writing,
+    Keepsake,
+    Package,
+    Gossip
+}
+
+/// <param name="ForQuest">A quest may need it, so it is never collected from outside the game.</param>
+public sealed record PlacedCollectable(PWorldCollectObjTable Placement, CollectableKind Kind, uint Item, bool ForQuest);

@@ -81,8 +81,13 @@ public sealed partial class Player
         return 0;
     }
 
-    public EnterMapResult EnterMap(ulong mapId, ulong teleportId) =>
-        Map.BeginEnter(mapId, teleportId, Wanted.Arrival(mapId == 0 ? Map.SpawnMap : mapId));
+    public EnterMapResult EnterMap(ulong mapId, ulong teleportId)
+    {
+        var target = mapId == 0 ? Map.SpawnMap : mapId;
+        return TakeTravel(target) is { } travel
+            ? Map.BeginEnter(travel.MapId, 0, travel)
+            : Map.BeginEnter(mapId, teleportId, Wanted.Arrival(target));
+    }
 
     /// <summary>
     /// CS_WANTED_LEAVE is "End for now": the client goes back to the open world and Case Simulation then offers
