@@ -9,6 +9,7 @@ public sealed partial class Player
     private RewardMutation DeliverRewards(RewardResolution resolution, EnmItemReason reason, DateTimeOffset now)
     {
         ExpireInventory(now);
+        var knownMotives = ObtainedMotives();
         var credited = new List<ItemGrant>();
         var stored = new List<ItemGrant>();
         var undelivered = new List<ItemGrant>(resolution.Unresolved);
@@ -339,7 +340,7 @@ public sealed partial class Player
             DirectFailures = undelivered.ToArray(),
             Acquired = acquired.Select(entry => new ItemGrant(entry.Key, entry.Value)).ToArray(),
             CollectedCreatures = collectedCreatures,
-            TeamExpFromItems = teamExpFromItems, Newcomers = newcomers, NewMotives = newMotives, Enrolled = enrolled,
+            TeamExpFromItems = teamExpFromItems, Newcomers = newcomers, NewMotives = newMotives, Enrolled = enrolled, KnownMotives = knownMotives,
             TeamExpFromReason = TeamExpFor(reason),
             ChangedBattlePasses = changedPasses, Stamina = stamina
         };
