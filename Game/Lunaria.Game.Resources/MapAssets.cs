@@ -135,6 +135,9 @@ public sealed class MapAssets
         _functionalNpcs.Values.Where(npc => npc.Type == ObservationNpcType).OrderBy(npc => npc.TemplateId)
             .Select(npc => (checked((uint)npc.TemplateId), npc.MapId, FVectorText.Parse(npc.Position, "P_FunctionalNPC_Com.json")));
 
+    public (ulong MapId, (int X, int Y, int Z) At)? NpcPlace(ulong id) =>
+        _functionalNpcs.TryGetValue(id, out var npc) ? (npc.MapId, _npcCoordinates[id].Position) : null;
+
     public PMapDataTable? Map(ulong mapId) => _maps.GetValueOrDefault(mapId);
 
     /// <summary>

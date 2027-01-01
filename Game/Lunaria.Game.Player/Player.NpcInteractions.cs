@@ -11,12 +11,20 @@ public sealed partial class Player
     public SCNpcInteractRecordTrigger ReportNpcInteraction(NpcInteractRecordData? record)
     {
         using var operation = BeginOperation();
+        var (reply, delivery) = Interact(record);
+        foreach (var message in delivery.Presentation) _changes.Add(message);
+        return reply;
+    }
+
+    private (SCNpcInteractRecordTrigger Reply, RewardDelivery Delivery) Interact(NpcInteractRecordData? record)
+    {
+        var delivery = RewardDelivery.Empty;
         var reply = new SCNpcInteractRecordTrigger();
 
         if (record is null)
         {
             reply.Result = (int)EnmTextCode.EnmTextInvalidArgs;
-            return reply;
+            return (reply, delivery);
         }
         var current = Memories.InteractionState(record.NpcId);
         reply.Record = new() { NpcId = record.NpcId, InteractState = current };
@@ -31,19 +39,16 @@ public sealed partial class Player
             reply.Result = (int)EnmTextCode.EnmTextNpcInteractNotStarted;
         else if (record.InteractState == EnmNpcInteractRecordState.Finished && assets.Memories.InteractionRewards(record.NpcId) is null)
             reply.Result = (int)EnmTextCode.EnmTextDataNotLoad;
-        if (reply.Result != 0) return reply;
+        if (reply.Result != 0) return (reply, delivery);
 
         var changed = Memories.RecordInteraction(record.NpcId, record.InteractState);
         reply.Record.InteractState = record.InteractState;
 
         if (record.InteractState == EnmNpcInteractRecordState.Finished)
-        {
-            var delivery = GrantRewards(assets.Memories.InteractionRewards(record.NpcId)!, EnmItemReason.EnmItemChangeNpcInteract);
-            foreach (var message in delivery.Presentation) _changes.Add(message);
-        }
+            delivery = GrantRewards(assets.Memories.InteractionRewards(record.NpcId)!, EnmItemReason.EnmItemChangeNpcInteract);
 
         if (changed.Count > 0)
             _changes.Add(new SCCompendiumDataUpdateNotify { CompendiumList = { changed.Select(ToCompendiumInfo) } });
-        return reply;
+        return (reply, delivery);
     }
 }

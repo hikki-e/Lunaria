@@ -134,6 +134,8 @@ public sealed class CollectionAssets
             _ => null
         };
 
+    internal static bool IsWriting(int? showType) => showType == WritingShowType;
+
     private void LoadRewards(IEnumerable<PDropTableSystem> drops, ItemAssets items)
     {
         foreach (var drop in drops.Where(row => row.FixedDrop.Count > 0 && row.SubDrops.Count == 0 && row.DropGroupId.Count == 0))
@@ -296,7 +298,8 @@ public enum CollectableKind
     Writing,
     Keepsake,
     Package,
-    Gossip
+    Gossip,
+    Gift
 }
 
 /// <param name="ForQuest">A quest may need it, so it is never collected from outside the game.</param>

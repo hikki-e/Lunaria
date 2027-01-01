@@ -31,10 +31,10 @@ public sealed class CollectableTests(QuestGameplayFixture fixture)
     {
         var finds = InTheCity().Collectables();
 
-        Assert.Equal([(CollectableKind.Artwork, 21), (CollectableKind.Record, 16), (CollectableKind.Writing, 52),
-                (CollectableKind.Keepsake, 5), (CollectableKind.Package, 148), (CollectableKind.Gossip, 129)],
+        Assert.Equal([(CollectableKind.Artwork, 21), (CollectableKind.Record, 16), (CollectableKind.Writing, 59),
+                (CollectableKind.Keepsake, 5), (CollectableKind.Package, 148), (CollectableKind.Gossip, 129), (CollectableKind.Gift, 36)],
             finds.GroupBy(find => find.Kind).OrderBy(group => group.Key).Select(group => (group.Key, group.Count())));
-        Assert.Equal(6, finds.Count(find => find.State == ChestState.Sealed));
+        Assert.Equal(6 + 38, finds.Count(find => find.State == ChestState.Sealed)); // quest objects, and gifts of districts not visited yet
         Assert.DoesNotContain(finds, find => find.State == ChestState.Collected);
         Assert.All(finds.Where(find => find.Kind is not (CollectableKind.Gossip or CollectableKind.Package)), find => Assert.NotEqual(0u, find.Item));
     }
@@ -48,7 +48,7 @@ public sealed class CollectableTests(QuestGameplayFixture fixture)
         var result = player.CollectCollectables(before.Select(find => find.Id).Append("g1").Append("x"));
 
         Assert.Equal(before.Where(find => find.State == ChestState.Available).Select(find => find.Id), result.Collected);
-        Assert.Equal(8, result.Skipped.Count);
+        Assert.Equal(8 + 38, result.Skipped.Count);
         Assert.All(player.Collectables(), find => Assert.NotEqual(ChestState.Available, find.State));
         var writing = before.First(find => find is { Kind: CollectableKind.Writing, State: ChestState.Available });
         Assert.NotEqual(0u, player.OwnedItemCount(writing.Item));
@@ -59,6 +59,34 @@ public sealed class CollectableTests(QuestGameplayFixture fixture)
         Assert.DoesNotContain(pushed, message => message is SCAwardShowNtf);
         Assert.Empty(player.CollectCollectables(result.Collected).Collected);
         Assert.Empty(player.CollectCollectables(["100005"]).Collected);
+    }
+
+    [Fact]
+    public void GiftsOfPassersByAreCollectedOnce()
+    {
+        const uint amuletQuest = 11425002, amulet = 21900016;
+        const ulong boatTicketNpc = 611305002;
+        string[] ids = [$"q{amuletQuest}", $"n{boatTicketNpc}"];
+        var player = InTheCity();
+        Collectable Find(string id) => player.Collectables().Single(find => find.Id == id);
+        Assert.Equal(ids[..0], player.CollectCollectables(ids[..1]).Collected);
+
+        player.Tasks.Load([(TaskAssets.POIQuest, amuletQuest, 0, [])], []);
+        player.DrainGameplayChanges();
+        Assert.Equal(new(ids[0], CollectableKind.Gift, amulet, 100001004002, 151672, 88591, 33592, ChestState.Available), Find(ids[0]));
+        var owned = player.OwnedItemCount(amulet);
+
+        Assert.Equal(ids, player.CollectCollectables(ids).Collected);
+
+        Assert.Equal(owned + 1, player.OwnedItemCount(amulet));
+        Assert.Equal(1u, player.OwnedItemCount(41031002));
+        Assert.True(player.Tasks.IsFinished(TaskAssets.POIQuest, amuletQuest));
+        Assert.All(ids, id => Assert.Equal(ChestState.Collected, Find(id).State));
+        var pushed = player.DrainGameplayChanges();
+        Assert.Contains(pushed.OfType<SCTaskProgressUpdateNtf>(), update => update.UpdateType == EnmTaskActionUpdateType.EtaskActionUpdateTypeFinish);
+        Assert.Contains(Assert.Single(pushed.OfType<SCNpcInteractRecordGetData>()).Records, record => record.NpcId == boatTicketNpc);
+        Assert.DoesNotContain(pushed, message => message is SCAwardShowNtf);
+        Assert.Empty(player.CollectCollectables(ids).Collected);
     }
 
     [Fact]
