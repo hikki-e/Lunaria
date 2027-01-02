@@ -290,6 +290,27 @@ public sealed class AdminApiTests(QuestGameplayFixture fixture) : IAsyncLifetime
         Assert.DoesNotContain(80401, endings);
     }
 
+    /// <summary>Between Meals unlocks Out of the Downpour, which also needs the true ending of The Resurrection Mystery.</summary>
+    [Fact]
+    public async Task AnUnlockedQuestIsNotReadyWhileItWaitsForAnother()
+    {
+        await EnterWorldAsync();
+
+        Assert.Contains("[1,80501]", await ReadyAsync(11004));
+        Assert.DoesNotContain("[1,80801]", await ReadyAsync(11004, 80501));
+        Assert.Contains("[1,80801]", await ReadyAsync(11004, 80501, 70108));
+
+        async Task<string> ReadyAsync(params uint[] finished)
+        {
+            await OnPlayerAsync(player => {
+                player.Tasks.Load([], finished.Select(id => (1u, id)));
+                player.TaskAcceptanceData();
+                Assert.Equal(finished.Contains(80501u), player.Tasks.PendingAcceptance.Any(task => task.TaskId == 80801));
+            });
+            return (await _http.GetFromJsonAsync<JsonElement>("missions")).GetProperty("ready").GetRawText();
+        }
+    }
+
     [Fact]
     public async Task MissionsShowTheHuntsOfTheBoard()
     {

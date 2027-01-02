@@ -105,7 +105,9 @@ public static class AdminOperations
                 step = assets.Hunts.Hunt(hunt.Id)!.StageIdList.IndexOf(hunt.Stage),
                 steps = assets.Hunts.Hunt(hunt.Id)!.StageIdList.Count
             })).ToArray(),
-            ready = tasks.PendingAcceptance.Where(task => IsMission(task.TaskType)).Select(task => new[] { task.TaskType, task.TaskId })
+            // An unlocked quest can still wait for another one. What the client reports is the player's to do, such as talking to someone.
+            ready = tasks.PendingAcceptance.Where(task => IsMission(task.TaskType) && assets.TaskAcceptance.Get(task.TaskType, task.TaskId)!
+                    .AcceptConditionIdList.All(id => assets.TaskAcceptance.ClientReport(id) || task.FinishedConditions.Contains(id))).Select(task => new[] { task.TaskType, task.TaskId })
                 .Concat(hunts.Boards.SelectMany(board => board.Columns).Where(column => column.Hunt != 0 && column.RefreshAt == 0)
                     .Select(column => new[] { HuntMission, column.Hunt })).ToArray(),
             trueEndings = cases.Count == 0 ? [] : assets.Tasks.TaskIds(TaskAssets.QuestMain).Where(task => CasesOf(task, assets).Any(cases.Contains))
